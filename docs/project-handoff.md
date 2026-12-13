@@ -2,9 +2,9 @@
 
 **Purpose:** Provide the canonical product, architecture, scope, and execution context for everyone working on VoiceNotes.
 
-**Status:** Design phase complete; implementation starting  
-**Last updated:** December 10, 2026  
-**Related decisions:** D-001–D-027
+**Status:** M0, Phase 2 deployment readiness, and M1 database foundation implemented; awaiting manual verification  
+**Last updated:** December 13, 2026  
+**Related decisions:** D-001–D-027, D-033–D-037
 
 ## 1. Project overview
 
@@ -208,15 +208,16 @@ Requirements:
 
 Dates are tentative and must be adjusted based on actual progress.
 
-| Milestone | Scope | Tentative target |
+| Milestone | Scope | Status |
 |---|---|---|
-| M0 | Backend skeleton, environment settings, PostgreSQL connection, health endpoint, initial test, early HTTPS deployment | Week one |
-| M1 | SQLAlchemy models and Alembic migration for both tables | After M0 |
-| M2 | Registration, login, current-user endpoint and tests | Before Dec 28 |
-| M3 | Notes CRUD, search, pagination and isolation tests | Backend core target: Dec 28 |
-| M4 | Transcription and summary endpoints with mocked providers; STT spike | After M3 |
-| M5 | Web frontend: auth, notes list, editor, recording, transcript review and summary | Starts around Dec 29 |
-| M6 | Deployment, stabilization and deployed isolation tests | Jan 13–15 |
+| M0 | Backend skeleton, environment settings, PostgreSQL connection, health endpoint, initial test | Complete |
+| Phase 2 | Deployment readiness (Render/Neon config, localhost-only test DB guard, `check_db.py`, `.env.neon` protection) | Complete |
+| M1 | SQLAlchemy models (`users`, `notes`) and initial Alembic migration + DB tests | Complete |
+| M2 | Registration, login, current-user endpoint and tests | Pending |
+| M3 | Notes CRUD, search, pagination and isolation tests | Pending |
+| M4 | Transcription and summary endpoints with mocked providers; STT spike | Pending |
+| M5 | Web frontend: auth, notes list, editor, recording, transcript review and summary | Pending |
+| M6 | Deployment, stabilization and deployed isolation tests | Pending |
 
 ## 10. Postponed features
 
@@ -261,12 +262,12 @@ Do not invent these:
 - Frontend state management — TBD.
 - Frontend routing — TBD.
 - Browser token storage — TBD.
-- Hosting provider — TBD.
+- Hosting provider — Render (D-036) with Neon PostgreSQL (D-034).
+- Python version — Python 3.13 with `uv`.
 - Speech-to-text provider — TBD.
 - LLM provider/model — TBD.
 - JWT library — TBD.
 - Argon2id package/library — TBD.
-- Python version — TBD.
 - Logging approach — TBD.
 - CI setup — TBD.
 - Rate-limit thresholds — TBD.

@@ -54,7 +54,7 @@ erDiagram
 | Column | PostgreSQL type | Nullable | Constraints/default |
 |---|---|---|---|
 | `id` | UUID | No | Primary key |
-| `email` | VARCHAR | No | Unique; stored lowercase |
+| `email` | VARCHAR | No | Unique; stored lowercase (`CHECK (email = lower(email))`) |
 | `password_hash` | VARCHAR | No | Argon2id password hash |
 | `created_at` | TIMESTAMPTZ | No | UTC creation timestamp |
 
@@ -81,9 +81,9 @@ Both tables use UUID primary keys.
 ### User email
 
 - Must be unique.
-- Must be stored in lowercase.
+- Must be stored in lowercase (`ck_users_email_lowercase`: `CHECK (email = lower(email))`).
 - Must not be NULL.
-- Registration must normalize email before persistence.
+- ORM normalization strips surrounding whitespace and lowercases before persistence; registration must also normalize consistently.
 
 ### Password hash
 
@@ -182,7 +182,7 @@ Per D-022:
 |---|---|---|
 | UUID identifiers | Validate path/body values | UUID column and primary key |
 | Email required | Yes | NOT NULL |
-| Email lowercase | Normalize before saving | Application invariant; exact DB enforcement TBD |
+| Email lowercase | Normalize before saving | ORM `@validates("email")` + DB `CHECK (email = lower(email))` (`ck_users_email_lowercase`) |
 | Email unique | Validate and handle conflict | UNIQUE |
 | Password length 8–128 | Yes | Store only hash |
 | Title max 200 | Yes | VARCHAR(200) |
@@ -249,11 +249,11 @@ These proposals require review before implementation.
 
 | Item | Status |
 |---|---|
-| UUID generation location | TBD |
+| UUID generation location | Application-generated (`uuid.uuid4`) in SQLAlchemy ORM |
 | Exact CHECK constraints | TBD |
-| Timestamp generation mechanism | TBD |
+| Timestamp generation mechanism | Application UTC (`datetime.now(timezone.utc)`) + DB `func.now()` |
 | Additional indexes | TBD |
-| SQLAlchemy model naming and relationship conventions | TBD |
-| Alembic environment configuration | TBD |
+| SQLAlchemy model naming and relationship conventions | Implemented (`User`, `Note` with `user`/`notes`) |
+| Alembic environment configuration | Configured in `backend/migrations/env.py` using `get_settings()` |
 
 Do not add tables or columns without product-owner approval.

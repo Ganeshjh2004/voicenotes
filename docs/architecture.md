@@ -261,7 +261,7 @@ Specific environment-variable names and logging implementation are TBD.
 
 The application must be deployed over HTTPS early enough to test browser microphone access.
 
-Deployment provider: **TBD**.
+Deployment provider: **Render** (D-036) with **Neon PostgreSQL** (D-034), native Python build (D-037).
 
 The deployment process must eventually cover:
 - FastAPI backend.
@@ -324,6 +324,8 @@ voicenotes/
 | `app/services/ai/` | STT and summarizer interfaces and implementations. |
 | `app/routers/` | HTTP route definitions. |
 | `migrations/` | Alembic migrations. |
+| `scripts/check_db.py` | Standalone PostgreSQL connectivity check (`SELECT 1`). |
+| `tests/conftest.py` | Session-wide localhost-only test database safety guard. |
 | `tests/unit/` | Isolated unit tests. |
 | `tests/integration/` | Tests involving application and database integration. |
 | `docs/` | Project decisions, contracts, architecture, testing, and engineering records. |
@@ -348,10 +350,10 @@ These are recommendations, not approved decisions:
 | Frontend state management | TBD |
 | Frontend routing | TBD |
 | Browser token storage | TBD |
-| Hosting provider | TBD |
+| Hosting provider | Approved: Render (D-036) + Neon (D-034) |
 | STT provider | TBD |
 | LLM provider | TBD |
-| Python version | TBD |
+| Python version | Approved: Python 3.13 with `uv` |
 | Logging approach | TBD |
 | CI setup | TBD |
 

@@ -75,7 +75,11 @@ voicenotes/
 │   │   │   └── ai/
 │   │   └── routers/
 │   ├── migrations/
+│   │   └── versions/
+│   ├── scripts/
+│   │   └── check_db.py
 │   ├── tests/
+│   │   ├── conftest.py
 │   │   ├── unit/
 │   │   └── integration/
 │   ├── .env.example
@@ -156,15 +160,43 @@ DATABASE_URL=postgresql+psycopg://<username>:<password>@localhost:5432/voicenote
 
 Do not commit `backend/.env`.
 
-### 4. Start the FastAPI application
+### 5. Apply Alembic migrations (local database)
 
 From `backend/`:
 
 ```powershell
-uv run uvicorn app.main:app --reload
+uv run alembic upgrade head
 ```
 
-### 5. Check the health endpoint
+Useful Alembic commands:
+
+- Check current revision: `uv run alembic current`
+- Roll back one revision: `uv run alembic downgrade -1`
+- Roll back all revisions: `uv run alembic downgrade base`
+
+### 6. Verify database connectivity (`scripts/check_db.py`)
+
+Check the default local database (`backend/.env` or `DATABASE_URL`):
+
+```powershell
+uv run python scripts/check_db.py
+```
+
+Check Neon explicitly for a one-off verification without changing your local development `.env`:
+
+```powershell
+uv run python scripts/check_db.py --env-file .env.neon
+```
+
+> Never commit `backend/.env` or `backend/.env.neon`. Both are ignored by `.gitignore`.
+
+### 7. Check the health endpoint
+
+Start the FastAPI server from `backend/`:
+
+```powershell
+uv run uvicorn app.main:app --reload
+```
 
 Open or request `GET http://127.0.0.1:8000/health`:
 
@@ -188,7 +220,7 @@ Open or request `GET http://127.0.0.1:8000/health`:
 }
 ```
 
-### 6. Run automated tests
+### 8. Run automated tests
 
 From `backend/`:
 
@@ -196,13 +228,21 @@ From `backend/`:
 uv run pytest -v
 ```
 
-### 7. Deployment readiness (hosting provider TBD)
+`tests/conftest.py` enforces a session-wide guard allowing only `localhost`, `127.0.0.1`, and `::1` database hosts so automated tests never connect to Neon or remote databases.
 
-The hosting provider is still **TBD**, so no provider-specific configuration is included. Any deployment target must provide:
+### 9. Render deployment configuration
 
-- Environment variables: `DATABASE_URL` (PostgreSQL URL), `APP_ENV=production`, `DEBUG=false`, `APP_NAME`
-- HTTPS termination (required for browser microphone access in later milestones)
-- Start command from `backend/`: `uvicorn app.main:app --host 0.0.0.0 --port <PORT>`
+VoiceNotes targets **Render** (native Python build, no Docker) with **Neon PostgreSQL** (D-033–D-037):
+
+- **Root Directory:** `backend`
+- **Build Command:** `pip install uv && uv sync --frozen --no-dev`
+- **Start Command:** `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/health`
+- **Environment Variables:**
+  - `DATABASE_URL`: Neon PostgreSQL connection string (with `?sslmode=require`)
+  - `APP_ENV`: `production`
+  - `DEBUG`: `false`
+  - `APP_NAME`: `VoiceNotes API`
 
 Frontend framework, JWT library, Argon2id package, STT/LLM providers, and CI setup remain **TBD**.
 
@@ -281,8 +321,8 @@ Do not add these to V1 without an explicit scope decision.
 
 ## 12. Project status
 
-**Current phase:** M0 backend foundation implemented (local repository skeleton, environment configuration, PostgreSQL session management, Alembic setup, `GET /health`, and initial unit/integration tests).
+**Current phase:** M0, Phase 2 deployment readiness, and M1 database foundation implemented (`users` and `notes` SQLAlchemy models, initial Alembic migration, test database safety guard, and `scripts/check_db.py`).
 
-**Pending before M0 closure:** Local PostgreSQL connection verification with user-configured `.env`, manual verification, and selecting a hosting provider for early HTTPS deployment.
+**Next development phase:** Manual verification of M1 and deployment readiness, then M2 (authentication).
 
 Milestone dates are targets, not guarantees. Refer to `project-handoff.md` for current progress and next actions.

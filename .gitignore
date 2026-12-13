@@ -1,7 +1,10 @@
 # Environment and secrets
 .env
-backend/.env
 .env.*
+.env.neon
+backend/.env
+backend/.env.*
+backend/.env.neon
 !.env.example
 !backend/.env.example
 

@@ -144,15 +144,11 @@ The browser microphone workflow must be checked over HTTPS.
 
 ## 7. Test execution
 
-**Proposed (not yet decided):**
+- Backend uses `pytest` under `backend/tests/unit` and `backend/tests/integration`, managed with `uv` and Python 3.13.
+- `backend/tests/conftest.py` enforces a session-wide guard allowing only `localhost`, `127.0.0.1`, and `::1` database hosts.
+- Run all backend tests from `backend/` with `uv run pytest -v`.
 
-- Use `pytest` for backend automated tests.
-- Organize tests under `backend/tests/unit` and `backend/tests/integration`.
-- Run unit tests frequently during development.
-- Run integration tests before accepting backend milestones.
-- Run the critical end-to-end workflows before deployment.
-
-**TBD:** Exact commands, browser automation framework, coverage target, CI pipeline, and test data strategy.
+**TBD:** Browser automation framework, coverage target, CI pipeline, and test data strategy.
 
 ## 8. Definition of done
 

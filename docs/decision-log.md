@@ -36,6 +36,11 @@
 | D-025 |   | Use consistent error envelope: `{"error":{"code":"...","message":"..."}}`.                                                                                             | FastAPI default `detail` format.                                     | Stable error contract for both clients.                                                                       | Approved | API errors must follow this envelope. Exact error-code catalogue is TBD.                                |
 | D-026 |   | Use synchronous SQLAlchemy 2.0 and plain `def` endpoints.                                                                                                              | Async implementation.                                                | Simpler to debug and test at this scale.                                                                      | Approved | Use sync DB sessions and synchronous route handlers.                                                    |
 | D-027 |   | Use the specified layered backend folder structure.                                                                                                                    | Flat layout; repository folder.                                      | Enforces layer boundaries.                                                                                    | Approved | Follow the structure documented in `architecture.md`.                                                   |
+| D-033 |   | Deploy early at M0 rather than waiting for all milestones.                                                                                                             | Defer deployment until feature complete.                             | Validates HTTPS, hosting, and live DB connectivity early.                                                     | Approved | Keep `/health` and configuration deployment-ready from M0 onward.                                       |
+| D-034 |   | Use Neon PostgreSQL free plan for hosted database.                                                                                                                     | Render PostgreSQL; self-hosted DB.                                   | Managed serverless PostgreSQL with free tier and TLS.                                                         | Approved | Hosted environments connect to Neon via `DATABASE_URL` with `sslmode=require`.                          |
+| D-035 |   | Keep local PostgreSQL and hosted Neon databases strictly separate.                                                                                                     | Shared remote DB for local dev and tests.                            | Prevents accidental test or dev writes against hosted data.                                                   | Approved | Local dev uses `.env`; tests enforce localhost-only hosts; Neon is explicit only.                       |
+| D-036 |   | Use Render free web service for backend hosting.                                                                                                                       | Railway; Fly.io; AWS.                                                | Simple Git-based deployment with HTTPS included.                                                              | Approved | Configure Render service with `/health` check and environment-based secrets.                            |
+| D-037 |   | Use Render native Python build without Docker.                                                                                                                         | Custom Dockerfile.                                                   | Simpler build pipeline for V1 without container maintenance.                                                  | Approved | Target Python 3.13 and `uv` directly in Render build and start commands.                                |
 
 ## Postponed
 
@@ -64,12 +69,12 @@ The following are not approved decisions. Do not assume or silently choose them.
 | Frontend state management                          | TBD                              |
 | Frontend routing                                   | TBD                              |
 | Browser token storage strategy                     | TBD                              |
-| Hosting/deployment provider                        | TBD                              |
+| Hosting/deployment provider                        | Approved (Render — D-036; Neon — D-034) |
 | Speech-to-text provider                            | TBD; evaluate in the D-023 spike |
 | LLM provider/model for summaries                   | TBD                              |
 | JWT library                                        | TBD                              |
 | Password hashing library/package for Argon2id      | TBD                              |
-| Python version                                     | TBD                              |
+| Python version                                     | Approved: Python 3.13            |
 | Logging approach                                   | TBD                              |
 | CI setup                                           | TBD                              |
 | Exact per-user rate-limit thresholds               | TBD                              |

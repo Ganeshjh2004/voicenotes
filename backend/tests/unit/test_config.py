@@ -1,9 +1,13 @@
-"""Unit tests for centralized application configuration."""
+"""Unit tests for centralized application configuration and test DB safety guard."""
 
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings
+from app.core.config import (
+    Settings,
+    ensure_safe_test_database_url,
+    format_sanitized_db_target,
+)
 
 
 def test_settings_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -19,18 +23,97 @@ def test_settings_rejects_non_postgresql_url() -> None:
         Settings(_env_file=None, database_url="sqlite:///./test.db")
 
 
-def test_settings_normalizes_postgresql_schemes() -> None:
-    """Settings should normalize postgres:// and postgresql:// to psycopg driver."""
+def test_settings_normalizes_postgresql_schemes_and_preserves_query_params() -> None:
+    """Settings should normalize postgres:// and postgresql:// while preserving query params."""
     from_postgres = Settings(
         _env_file=None,
-        database_url="postgres://user:pass@localhost:5432/voicenotes",
+        database_url="postgres://user:pass@localhost:5432/voicenotes?sslmode=require",
     )
     from_postgresql = Settings(
         _env_file=None,
         database_url="postgresql://user:pass@localhost:5432/voicenotes",
     )
 
-    assert from_postgres.database_url == "postgresql+psycopg://user:pass@localhost:5432/voicenotes"
-    assert from_postgresql.database_url == "postgresql+psycopg://user:pass@localhost:5432/voicenotes"
+    assert (
+        from_postgres.database_url
+        == "postgresql+psycopg://user:pass@localhost:5432/voicenotes?sslmode=require"
+    )
+    assert (
+        from_postgresql.database_url
+        == "postgresql+psycopg://user:pass@localhost:5432/voicenotes"
+    )
     assert from_postgresql.app_env == "development"
     assert from_postgresql.debug is False
+
+
+@pytest.mark.parametrize(
+    "local_url",
+    [
+        "postgresql+psycopg://user:pass@localhost:5432/voicenotes_test",
+        "postgresql://user:pass@127.0.0.1:5432/voicenotes_test",
+        "postgres://user:pass@[::1]:5432/voicenotes_test",
+    ],
+)
+def test_safe_test_database_guard_allows_local_hosts(local_url: str) -> None:
+    """Test DB guard should allow localhost, 127.0.0.1, and ::1."""
+    normalized = ensure_safe_test_database_url(local_url)
+    assert normalized.startswith("postgresql+psycopg://")
+
+
+@pytest.mark.parametrize(
+    "unsafe_url",
+    [
+        "postgresql+psycopg://neondb_owner:super_secret_pw@ep-cool-rain-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
+        "postgresql://dbuser:super_secret_pw@db.example.com:5432/voicenotes",
+        "postgresql://dbuser:super_secret_pw@10.0.0.5:5432/voicenotes",
+    ],
+)
+def test_safe_test_database_guard_rejects_neon_and_remote_hosts_without_leaking_secrets(
+    unsafe_url: str,
+) -> None:
+    """Test DB guard must reject Neon and remote hosts without exposing credentials."""
+    with pytest.raises(ValueError) as exc_info:
+        ensure_safe_test_database_url(unsafe_url)
+
+    error_text = str(exc_info.value)
+    assert "super_secret_pw" not in error_text
+    assert "neondb_owner" not in error_text
+    assert "dbuser" not in error_text
+
+
+@pytest.mark.parametrize(
+    "invalid_url",
+    [
+        "",
+        "not-a-url",
+        "sqlite:///./test.db",
+        "postgresql+psycopg:///no_host_db",
+    ],
+)
+def test_safe_test_database_guard_rejects_malformed_or_unsupported_urls(
+    invalid_url: str,
+) -> None:
+    """Test DB guard must reject malformed URLs and unsupported schemes."""
+    with pytest.raises(ValueError):
+        ensure_safe_test_database_url(invalid_url)
+
+
+def test_settings_blocks_remote_database_when_app_env_is_test() -> None:
+    """Settings with APP_ENV=test must reject Neon and remote database URLs."""
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            app_env="test",
+            database_url="postgresql://user:top_secret_pw@ep-demo.us-east-2.aws.neon.tech/neondb",
+        )
+    assert "top_secret_pw" not in str(exc_info.value)
+
+
+def test_format_sanitized_db_target_omits_credentials() -> None:
+    """Sanitized DB target formatting must never include username or password."""
+    target = format_sanitized_db_target(
+        "postgresql+psycopg://myuser:my_secret_pw@ep-demo.neon.tech:5432/voicenotes"
+    )
+    assert target == "host=ep-demo.neon.tech, port=5432, database=voicenotes"
+    assert "myuser" not in target
+    assert "my_secret_pw" not in target
