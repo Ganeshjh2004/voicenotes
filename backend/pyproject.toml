@@ -1,0 +1,23 @@
+[project]
+name = "voicenotes-backend"
+version = "0.1.0"
+description = "VoiceNotes V1 backend foundation"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic>=1.14,<2.0",
+    "fastapi>=0.115,<1.0",
+    "psycopg[binary]>=3.2,<4.0",
+    "pydantic-settings>=2.6,<3.0",
+    "sqlalchemy>=2.0,<2.1",
+    "uvicorn[standard]>=0.32,<1.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28,<1.0",
+    "pytest>=8.3,<10.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

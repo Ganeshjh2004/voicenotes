@@ -1,0 +1,439 @@
+# VoiceNotes — API Specification
+
+**Purpose:** Specify the VoiceNotes V1 HTTP API, authentication requirements, request and response contracts, validation, and error behavior.
+
+**Status:** Draft — design baseline  
+**Last updated:** December 10, 2026  
+**Related decisions:** D-005, D-006, D-008–D-010, D-015–D-018, D-020–D-025, D-026
+
+## 1. API conventions
+
+| Property | Specification |
+|---|---|
+| Base path | `/api/v1` |
+| Health endpoint | `/health` |
+| Protocol | HTTPS in deployed environments |
+| API style | REST |
+| Normal request/response format | JSON |
+| Audio upload | Multipart form data |
+| Authentication | JWT bearer token |
+| Database | PostgreSQL |
+| Pagination | Limit/offset |
+| Error format | Consistent error envelope |
+
+All endpoints except `/health` are under `/api/v1`.
+
+## 2. Authentication
+
+Protected endpoints require:
+
+`Authorization: Bearer <access_token>`
+
+Authentication is implemented as a FastAPI dependency on protected routes. It is not a separate endpoint.
+
+Access token:
+- Default lifetime: 24 hours.
+- Lifetime is configurable.
+- No refresh-token endpoint or refresh-token flow in V1.
+
+Registration and login are public.
+
+## 3. Common validation rules
+
+| Field | Rule |
+|---|---|
+| Email | Required, valid email format, normalized to lowercase |
+| Password | Minimum 8, maximum 128 characters |
+| Title | Optional, maximum 200 characters |
+| Content | Required, non-blank, maximum 10,000 characters |
+| Page size | Default 20, maximum 100 |
+| Offset | Non-negative integer |
+| Recording duration | Maximum 2 minutes |
+
+Empty title must be stored as `NULL`.
+
+The first-line title fallback is derived when reading a note by one backend function. It is not stored in the database.
+
+## 4. Standard error response
+
+Per D-025, errors use:
+
+```json
+{
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Human-readable error message"
+  }
+}
+```
+
+All application and validation errors returned by the API must follow this envelope.
+
+## 5. Endpoint specifications
+
+### 5.1 Register
+
+**Method:** POST  
+**Path:** `/api/v1/auth/register`  
+**Authentication:** Not required
+
+Request body:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "example-password"
+}
+```
+
+Validation:
+- Email must be valid.
+- Email must be normalized to lowercase.
+- Password length must be 8–128 characters.
+- Password must be hashed using Argon2id.
+- Duplicate email must return 409.
+
+Successful response: **201 Created**
+
+```json
+{
+  "id": "UUID",
+  "email": "user@example.com",
+  "created_at": "2026-12-10T10:00:00Z"
+}
+```
+
+Errors:
+- 409: Duplicate email.
+- 422: Invalid request.
+
+### 5.2 Login
+
+**Method:** POST  
+**Path:** `/api/v1/auth/login`  
+**Authentication:** Not required
+
+Request body:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "example-password"
+}
+```
+
+Successful response: **200 OK**
+
+```json
+{
+  "access_token": "JWT_TOKEN",
+  "token_type": "bearer",
+  "expires_in": 86400
+}
+```
+
+Rules:
+- Verify password against Argon2id hash.
+- Normalize email consistently.
+- Use the same error response for incorrect email and incorrect password.
+- Apply per-user login rate limiting.
+
+### 5.3 Get current user
+
+**Method:** GET  
+**Path:** `/api/v1/users/me`  
+**Authentication:** Required
+
+Successful response: **200 OK**
+
+```json
+{
+  "id": "UUID",
+  "email": "user@example.com",
+  "created_at": "2026-12-10T10:00:00Z"
+}
+```
+
+### 5.4 Create note
+
+**Method:** POST  
+**Path:** `/api/v1/notes`  
+**Authentication:** Required
+
+Request body:
+
+```json
+{
+  "title": "Meeting idea",
+  "content": "Discuss the new project approach."
+}
+```
+
+Rules:
+- Title is optional.
+- Empty title is stored as `NULL`.
+- Content is required and non-blank.
+- Content maximum is 10,000 characters.
+- Title maximum is 200 characters.
+- `user_id` comes from the authenticated user, never from client input.
+
+Successful response: **201 Created**
+
+```json
+{
+  "id": "UUID",
+  "title": "Meeting idea",
+  "display_title": "Meeting idea",
+  "content": "Discuss the new project approach.",
+  "summary": null,
+  "summary_is_stale": false,
+  "summary_generated_at": null,
+  "created_at": "2026-12-10T10:00:00Z",
+  "updated_at": "2026-12-10T10:00:00Z"
+}
+```
+
+`display_title` is the title returned for presentation. When stored `title` is NULL, derive it from the first line of content.
+
+### 5.5 List notes
+
+**Method:** GET  
+**Path:** `/api/v1/notes`  
+**Authentication:** Required
+
+Query parameters:
+
+| Parameter | Required | Default | Rule |
+|---|---|---|---|
+| `q` | No | None | Case-insensitive search in title or content |
+| `limit` | No | 20 | 1–100 |
+| `offset` | No | 0 | Non-negative |
+
+Example:
+
+`GET /api/v1/notes?q=meeting&limit=20&offset=0`
+
+Successful response: **200 OK**
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "title": null,
+      "display_title": "First line of the note",
+      "content": "First line of the note\nAdditional content",
+      "summary": null,
+      "summary_is_stale": false,
+      "summary_generated_at": null,
+      "created_at": "2026-12-10T10:00:00Z",
+      "updated_at": "2026-12-10T10:00:00Z"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+Rules:
+- Only return notes belonging to the authenticated user.
+- Search both title and content.
+- Search is case-insensitive.
+- Include total matching note count.
+- Apply pagination after filtering.
+
+### 5.6 Get note
+
+**Method:** GET  
+**Path:** `/api/v1/notes/{id}`  
+**Authentication:** Required
+
+Successful response: **200 OK**
+
+Returns the note response shape defined under Create note.
+
+Rules:
+- Query by both note ID and authenticated user ID in one query.
+- Return 404 for missing notes and notes owned by another user.
+
+### 5.7 Update note
+
+**Method:** PATCH  
+**Path:** `/api/v1/notes/{id}`  
+**Authentication:** Required
+
+Request body:
+
+```json
+{
+  "title": "Updated title",
+  "content": "Updated note content."
+}
+```
+
+PATCH permits partial updates. The exact behavior for omitted fields versus explicit null values must follow the request schema.
+
+Rules:
+- Query by note ID and authenticated user ID in one query.
+- Title may be changed independently.
+- Content must remain non-blank and no longer than 10,000 characters.
+- Title must not exceed 200 characters.
+- If content changes and a summary exists, set `summary_is_stale` to TRUE.
+- A title-only edit must not mark the summary stale.
+- Do not replace the stored title with the derived fallback.
+
+Successful response: **200 OK**
+
+Returns the updated note response shape.
+
+### 5.8 Delete note
+
+**Method:** DELETE  
+**Path:** `/api/v1/notes/{id}`  
+**Authentication:** Required
+
+Rules:
+- Hard delete.
+- Query by note ID and authenticated user ID in one query.
+- Do not expose whether another user's note exists.
+
+Successful response: **204 No Content**
+
+Missing or other user's note: **404 Not Found**
+
+Frontend must ask for confirmation before deletion.
+
+### 5.9 Transcribe audio
+
+**Method:** POST  
+**Path:** `/api/v1/transcriptions`  
+**Authentication:** Required
+
+Request content type:
+
+`multipart/form-data`
+
+Field:
+
+`file`: audio file
+
+Successful response: **200 OK**
+
+```json
+{
+  "text": "The transcribed note text."
+}
+```
+
+Rules:
+- Maximum recording duration: two minutes.
+- Backend must enforce duration.
+- Validate audio upload before sending to provider.
+- Process audio transiently.
+- Do not store original audio.
+- Return transcript text only.
+- Apply per-user transcription rate limits.
+- STT provider is selected after the D-023 spike.
+- English first; Kannada and Hindi best-effort.
+- Provider-specific code must remain behind a replaceable interface.
+
+### 5.10 Generate or regenerate summary
+
+**Method:** POST  
+**Path:** `/api/v1/notes/{id}/summary`  
+**Authentication:** Required
+
+Request body: None required.
+
+Rules:
+- Query the note by both ID and authenticated user ID in one query.
+- Generate only when explicitly requested.
+- Never modify original note content.
+- Store summary on the same note row.
+- On successful generation, set `summary_is_stale` to FALSE.
+- Update `summary_generated_at`.
+- Replace an older summary on successful regeneration.
+- Apply per-user summary rate limits.
+
+Successful response: **200 OK**
+
+```json
+{
+  "id": "UUID",
+  "summary": "A concise summary of the note.",
+  "summary_is_stale": false,
+  "summary_generated_at": "2026-12-10T10:30:00Z"
+}
+```
+
+### 5.11 Health
+
+**Method:** GET  
+**Path:** `/health`  
+**Authentication:** Not required
+
+Successful response: **200 OK**
+
+```json
+{
+  "status": "healthy",
+  "database": "connected"
+}
+```
+
+If the database is unavailable, return an appropriate non-200 response without exposing credentials, stack traces, or internal exception details.
+
+## 6. HTTP status code summary
+
+| Status | Meaning | Use |
+|---|---|---|
+| 200 | OK | Successful reads, login, updates, transcription, summary |
+| 201 | Created | Registration and note creation |
+| 204 | No Content | Successful note deletion |
+| 401 | Unauthorized | Missing or invalid authentication |
+| 404 | Not Found | Missing resource or another user's note |
+| 409 | Conflict | Duplicate email |
+| 413 | Payload Too Large | Upload exceeds configured size limit |
+| 415 | Unsupported Media Type | Unsupported audio type |
+| 422 | Unprocessable Entity | Request validation failure |
+| 429 | Too Many Requests | Rate limit exceeded |
+| 500 | Internal Server Error | Unexpected application failure |
+| 503 | Service Unavailable | Dependency unavailable, such as database |
+
+## 7. Proposed (not yet decided): error codes
+
+These are candidate error codes, not an approved catalogue.
+
+| Candidate code | Possible use |
+|---|---|
+| `VALIDATION_ERROR` | Invalid request fields |
+| `INVALID_CREDENTIALS` | Incorrect login details |
+| `UNAUTHENTICATED` | Missing or invalid token |
+| `NOTE_NOT_FOUND` | Note unavailable to current user |
+| `DUPLICATE_EMAIL` | Registration email already exists |
+| `RATE_LIMIT_EXCEEDED` | Per-user rate limit reached |
+| `AUDIO_TOO_LONG` | Recording exceeds two minutes |
+| `AUDIO_TOO_LARGE` | Upload exceeds size limit |
+| `UNSUPPORTED_AUDIO_FORMAT` | Unsupported audio format |
+| `TRANSCRIPTION_FAILED` | Provider transcription failure |
+| `SUMMARY_FAILED` | Summary generation failure |
+| `DATABASE_UNAVAILABLE` | Database health check failure |
+
+Exact error codes and message wording must be approved before implementation.
+
+## 8. Open API details
+
+| Item | Status |
+|---|---|
+| Exact error-code catalogue | TBD |
+| Exact audio formats | TBD |
+| Maximum audio upload size | TBD |
+| Audio duration validation implementation | TBD |
+| Exact STT provider | TBD |
+| Exact LLM provider/model | TBD |
+| Summary response shape beyond listed fields | TBD |
+| PATCH behavior for explicit null title | TBD |
+| Exact rate-limit thresholds | TBD |
+
+Do not invent these details during implementation. Ask the product owner when a task requires them.
