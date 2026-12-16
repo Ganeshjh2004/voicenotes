@@ -117,3 +117,52 @@ def test_format_sanitized_db_target_omits_credentials() -> None:
     assert target == "host=ep-demo.neon.tech, port=5432, database=voicenotes"
     assert "myuser" not in target
     assert "my_secret_pw" not in target
+
+
+def test_production_settings_requires_strong_jwt_secret() -> None:
+    """Production configuration must fail if JWT_SECRET_KEY is missing or too short."""
+    local_db = "postgresql+psycopg://user:pass@localhost:5432/voicenotes"
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, app_env="production", database_url=local_db)
+
+    with pytest.raises(ValidationError) as short_exc:
+        Settings(
+            _env_file=None,
+            app_env="production",
+            database_url=local_db,
+            jwt_secret_key="too-short-secret",
+        )
+    assert "too-short-secret" not in str(short_exc.value)
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    [
+        "CHANGE_ME",
+        "dev-secret",
+        "REPLACE_WITH_AT_LEAST_32_CHAR_RANDOM_SECRET",
+    ],
+)
+def test_settings_rejects_insecure_placeholder_jwt_secrets(placeholder: str) -> None:
+    """Known placeholder JWT secrets must be rejected in all environments."""
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            app_env="development",
+            database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+            jwt_secret_key=placeholder,
+        )
+    assert placeholder not in str(exc_info.value)
+    assert "input_value" not in str(exc_info.value)
+
+
+def test_settings_auth_defaults() -> None:
+    """JWT settings default to HS256 and 24-hour expiration (1440 minutes)."""
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+        jwt_secret_key="valid-random-secret-with-at-least-thirty-two-chars",
+    )
+    assert settings.jwt_algorithm == "HS256"
+    assert settings.access_token_expire_minutes == 1440

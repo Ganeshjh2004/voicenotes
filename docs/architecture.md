@@ -248,12 +248,12 @@ Secrets must not be committed to source control.
 The actual settings and names should be defined in the implementation documentation and `.env.example`.
 
 Known configuration requirements include:
-- Application environment.
-- Database URL.
-- Authentication secret.
-- Configurable access-token lifetime.
+- `APP_ENV` (`development`, `test`, `production`) and `DEBUG`.
+- `DATABASE_URL` (PostgreSQL URL).
+- `JWT_SECRET_KEY` (HMAC signing secret; required and >= 32 characters in `production`).
+- `JWT_ALGORITHM` (`HS256` default) and `ACCESS_TOKEN_EXPIRE_MINUTES` (`1440` default = 24 hours).
 - External AI credentials when providers are selected.
-- Rate-limit configuration.
+- Rate-limit configuration (thresholds TBD).
 
 Specific environment-variable names and logging implementation are TBD.
 
@@ -316,13 +316,13 @@ voicenotes/
 |---|---|
 | `app/main.py` | Create FastAPI application and register routers. |
 | `app/deps.py` | Shared FastAPI dependencies, including authenticated-user dependencies. |
-| `app/core/` | Application configuration and core settings. |
+| `app/core/` | Application configuration, domain exceptions (`exceptions.py`), and Argon2id/JWT security utilities (`security.py`). |
 | `app/db/` | SQLAlchemy engine, session factory, and database configuration. |
-| `app/models/` | SQLAlchemy database entities. |
-| `app/schemas/` | Pydantic request and response schemas. |
-| `app/services/` | Business logic and service coordination. |
+| `app/models/` | SQLAlchemy database entities (`User`, `Note`). |
+| `app/schemas/` | Pydantic request and response schemas (`auth.py`, `health.py`). |
+| `app/services/` | Business logic and service coordination (`auth_service.py`, `health_service.py`). |
 | `app/services/ai/` | STT and summarizer interfaces and implementations. |
-| `app/routers/` | HTTP route definitions. |
+| `app/routers/` | HTTP route definitions (`auth.py`, `users.py`, `health.py`). |
 | `migrations/` | Alembic migrations. |
 | `scripts/check_db.py` | Standalone PostgreSQL connectivity check (`SELECT 1`). |
 | `tests/conftest.py` | Session-wide localhost-only test database safety guard. |

@@ -41,7 +41,8 @@ Per D-009, D-020, and D-021:
 - No refresh-token flow in V1.
 - Protected routes must validate the bearer token through a FastAPI dependency.
 
-JWT library selection is TBD.
+JWT library selection: `PyJWT` (`HS256` default).  
+Argon2id package selection: `argon2-cffi` (`PasswordHasher(type=Type.ID)`).
 
 ## 3. Authorization and data isolation
 
@@ -159,7 +160,8 @@ The exact frontend framework and rendering strategy are TBD.
 
 ## 10. Secrets management
 
-- Read secrets from environment variables.
+- Read secrets from environment variables (`DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`).
+- Production startup rejects missing, placeholder, or `< 32`-character `JWT_SECRET_KEY` values.
 - Do not commit `.env` files.
 - Provide `.env.example` with placeholders only.
 - Do not hardcode database passwords, JWT secrets, or provider API keys.
@@ -250,12 +252,12 @@ Run this checklist at each relevant milestone.
 
 ### M2 — Authentication
 
-- [ ] Passwords use Argon2id.
-- [ ] Password length validation is enforced.
-- [ ] Wrong email and wrong password return the same login error.
-- [ ] Token signature and expiration are validated.
-- [ ] JWT secrets are environment-based.
-- [ ] Protected endpoints require authentication.
+- [x] Passwords use Argon2id (`argon2-cffi`).
+- [x] Password length validation (8–128 characters) is enforced.
+- [x] Wrong email and wrong password return the same generic `401` (`INVALID_CREDENTIALS`) login error.
+- [x] Token signature and expiration are validated (`PyJWT`).
+- [x] JWT secrets are environment-based (`JWT_SECRET_KEY`).
+- [x] Protected endpoints require authentication (`get_current_user`).
 
 ### M3 — Note operations
 
@@ -299,8 +301,8 @@ Run this checklist at each relevant milestone.
 
 | Item | Status |
 |---|---|
-| JWT library | TBD |
-| Argon2id package/library | TBD |
+| JWT library | Selected in M2 (`PyJWT`) |
+| Argon2id package/library | Selected in M2 (`argon2-cffi`) |
 | Browser token storage | TBD |
 | Audio formats | TBD |
 | Maximum upload size | TBD |

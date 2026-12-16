@@ -156,9 +156,20 @@ APP_NAME=VoiceNotes API
 APP_ENV=development
 DEBUG=true
 DATABASE_URL=postgresql+psycopg://<username>:<password>@localhost:5432/voicenotes
+JWT_SECRET_KEY=<generate-at-least-32-char-random-secret>
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=1440
 ```
 
 Do not commit `backend/.env`.
+
+### 4. Authentication endpoints (M2)
+
+- `POST /api/v1/auth/register` — Registers a user (email stripped & lowercased, valid format, password 8–128 chars with no composition rules, Argon2id hashed). Returns `201` with `id`, `email`, `created_at` (never `password_hash`), or `409` (`DUPLICATE_EMAIL`) / `422` (`VALIDATION_ERROR`).
+- `POST /api/v1/auth/login` — Authenticates email/password and returns `200` with `{"access_token": "...", "token_type": "bearer", "expires_in": 86400}` (configurable via `ACCESS_TOKEN_EXPIRE_MINUTES`), or generic `401` (`INVALID_CREDENTIALS`).
+- `GET /api/v1/users/me` — Requires `Authorization: Bearer <access_token>` and returns the authenticated user's public profile (`200`), or `401` (`UNAUTHENTICATED`).
+
+All API and validation errors follow the D-025 envelope: `{"error": {"code": "...", "message": "..."}}`.
 
 ### 5. Apply Alembic migrations (local database)
 
@@ -240,11 +251,14 @@ VoiceNotes targets **Render** (native Python build, no Docker) with **Neon Postg
 - **Health Check Path:** `/health`
 - **Environment Variables:**
   - `DATABASE_URL`: Neon PostgreSQL connection string (with `?sslmode=require`)
+  - `JWT_SECRET_KEY`: Random secret string of at least 32 characters (required in `production`)
+  - `JWT_ALGORITHM`: `HS256`
+  - `ACCESS_TOKEN_EXPIRE_MINUTES`: `1440` (24 hours)
   - `APP_ENV`: `production`
   - `DEBUG`: `false`
   - `APP_NAME`: `VoiceNotes API`
 
-Frontend framework, JWT library, Argon2id package, STT/LLM providers, and CI setup remain **TBD**.
+Frontend framework, STT/LLM providers, rate-limit thresholds, and CI setup remain **TBD**.
 
 ## 7. Configuration and secrets
 
@@ -321,8 +335,8 @@ Do not add these to V1 without an explicit scope decision.
 
 ## 12. Project status
 
-**Current phase:** M0, Phase 2 deployment readiness, and M1 database foundation implemented (`users` and `notes` SQLAlchemy models, initial Alembic migration, test database safety guard, and `scripts/check_db.py`).
+**Current phase:** M0, Phase 2 deployment readiness, M1 database foundation, and M2 authentication (`register`, `login`, `users/me`, Argon2id + PyJWT) implemented.
 
-**Next development phase:** Manual verification of M1 and deployment readiness, then M2 (authentication).
+**Next development phase:** Manual verification of M2, then M3 (Notes CRUD, search, pagination, and isolation tests).
 
 Milestone dates are targets, not guarantees. Refer to `project-handoff.md` for current progress and next actions.

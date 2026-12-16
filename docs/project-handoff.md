@@ -2,8 +2,8 @@
 
 **Purpose:** Provide the canonical product, architecture, scope, and execution context for everyone working on VoiceNotes.
 
-**Status:** M0, Phase 2 deployment readiness, and M1 database foundation implemented; awaiting manual verification  
-**Last updated:** December 13, 2026  
+**Status:** M0, Phase 2 deployment readiness, M1 database foundation, and M2 authentication implemented; awaiting manual verification  
+**Last updated:** December 16, 2026  
 **Related decisions:** D-001–D-027, D-033–D-037
 
 ## 1. Project overview
@@ -213,7 +213,7 @@ Dates are tentative and must be adjusted based on actual progress.
 | M0 | Backend skeleton, environment settings, PostgreSQL connection, health endpoint, initial test | Complete |
 | Phase 2 | Deployment readiness (Render/Neon config, localhost-only test DB guard, `check_db.py`, `.env.neon` protection) | Complete |
 | M1 | SQLAlchemy models (`users`, `notes`) and initial Alembic migration + DB tests | Complete |
-| M2 | Registration, login, current-user endpoint and tests | Pending |
+| M2 | Registration, login, current-user endpoint and tests | Complete |
 | M3 | Notes CRUD, search, pagination and isolation tests | Pending |
 | M4 | Transcription and summary endpoints with mocked providers; STT spike | Pending |
 | M5 | Web frontend: auth, notes list, editor, recording, transcript review and summary | Pending |
@@ -266,8 +266,8 @@ Do not invent these:
 - Python version — Python 3.13 with `uv`.
 - Speech-to-text provider — TBD.
 - LLM provider/model — TBD.
-- JWT library — TBD.
-- Argon2id package/library — TBD.
+- JWT library — Selected in M2: `PyJWT` (`HS256`).
+- Argon2id package/library — Selected in M2: `argon2-cffi`.
 - Logging approach — TBD.
 - CI setup — TBD.
 - Rate-limit thresholds — TBD.

@@ -87,9 +87,8 @@ Request body:
 ```
 
 Validation:
-- Email must be valid.
-- Email must be normalized to lowercase.
-- Password length must be 8–128 characters.
+- Email must be valid, with surrounding whitespace stripped and normalized to lowercase.
+- Password length must be 8–128 characters (no composition rules).
 - Password must be hashed using Argon2id.
 - Duplicate email must return 409.
 
@@ -104,8 +103,8 @@ Successful response: **201 Created**
 ```
 
 Errors:
-- 409: Duplicate email.
-- 422: Invalid request.
+- 409 (`DUPLICATE_EMAIL`): Duplicate email.
+- 422 (`VALIDATION_ERROR`): Invalid request (invalid email format or password outside 8–128 characters).
 
 ### 5.2 Login
 
@@ -134,9 +133,14 @@ Successful response: **200 OK**
 
 Rules:
 - Verify password against Argon2id hash.
-- Normalize email consistently.
-- Use the same error response for incorrect email and incorrect password.
-- Apply per-user login rate limiting.
+- Strip surrounding whitespace and normalize email to lowercase consistently.
+- Use the same generic `401` (`INVALID_CREDENTIALS`) error response with `WWW-Authenticate: Bearer` for incorrect email and incorrect password.
+- Token lifetime defaults to 24 hours (`ACCESS_TOKEN_EXPIRE_MINUTES=1440`, `expires_in=86400`).
+- Per-user login rate limiting is planned per D-024 (thresholds remain TBD).
+
+Errors:
+- 401 (`INVALID_CREDENTIALS`): Incorrect email or password.
+- 422 (`VALIDATION_ERROR`): Invalid request payload.
 
 ### 5.3 Get current user
 
@@ -153,6 +157,9 @@ Successful response: **200 OK**
   "created_at": "2026-12-10T10:00:00Z"
 }
 ```
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing, malformed, expired, or invalid bearer token, or deleted user.
 
 ### 5.4 Create note
 

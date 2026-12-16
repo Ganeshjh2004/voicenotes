@@ -72,8 +72,8 @@ The following are not approved decisions. Do not assume or silently choose them.
 | Hosting/deployment provider                        | Approved (Render — D-036; Neon — D-034) |
 | Speech-to-text provider                            | TBD; evaluate in the D-023 spike |
 | LLM provider/model for summaries                   | TBD                              |
-| JWT library                                        | TBD                              |
-| Password hashing library/package for Argon2id      | TBD                              |
+| JWT library                                        | Selected in M2: `PyJWT` (`HS256`) |
+| Password hashing library/package for Argon2id      | Selected in M2: `argon2-cffi`    |
 | Python version                                     | Approved: Python 3.13            |
 | Logging approach                                   | TBD                              |
 | CI setup                                           | TBD                              |
