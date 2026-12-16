@@ -75,3 +75,17 @@ class AuthenticationError(AppError):
             message=message,
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+class NoteNotFoundError(AppError):
+    """Raised when a note does not exist or belongs to another user."""
+
+    def __init__(
+        self,
+        message: str = "Note not found.",
+    ) -> None:
+        super().__init__(
+            status_code=404,
+            code="NOTE_NOT_FOUND",
+            message=message,
+        )

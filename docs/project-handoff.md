@@ -2,7 +2,7 @@
 
 **Purpose:** Provide the canonical product, architecture, scope, and execution context for everyone working on VoiceNotes.
 
-**Status:** M0, Phase 2 deployment readiness, M1 database foundation, and M2 authentication implemented; awaiting manual verification  
+**Status:** M0, Phase 2 deployment readiness, M1 database foundation, M2 authentication, and M3 Notes CRUD implemented; awaiting manual verification  
 **Last updated:** December 16, 2026  
 **Related decisions:** D-001–D-027, D-033–D-037
 
@@ -214,7 +214,7 @@ Dates are tentative and must be adjusted based on actual progress.
 | Phase 2 | Deployment readiness (Render/Neon config, localhost-only test DB guard, `check_db.py`, `.env.neon` protection) | Complete |
 | M1 | SQLAlchemy models (`users`, `notes`) and initial Alembic migration + DB tests | Complete |
 | M2 | Registration, login, current-user endpoint and tests | Complete |
-| M3 | Notes CRUD, search, pagination and isolation tests | Pending |
+| M3 | Notes CRUD, search, pagination and isolation tests | Complete |
 | M4 | Transcription and summary endpoints with mocked providers; STT spike | Pending |
 | M5 | Web frontend: auth, notes list, editor, recording, transcript review and summary | Pending |
 | M6 | Deployment, stabilization and deployed isolation tests | Pending |

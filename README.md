@@ -163,11 +163,16 @@ ACCESS_TOKEN_EXPIRE_MINUTES=1440
 
 Do not commit `backend/.env`.
 
-### 4. Authentication endpoints (M2)
+### 4. Authentication & Notes endpoints (M2 & M3)
 
 - `POST /api/v1/auth/register` — Registers a user (email stripped & lowercased, valid format, password 8–128 chars with no composition rules, Argon2id hashed). Returns `201` with `id`, `email`, `created_at` (never `password_hash`), or `409` (`DUPLICATE_EMAIL`) / `422` (`VALIDATION_ERROR`).
 - `POST /api/v1/auth/login` — Authenticates email/password and returns `200` with `{"access_token": "...", "token_type": "bearer", "expires_in": 86400}` (configurable via `ACCESS_TOKEN_EXPIRE_MINUTES`), or generic `401` (`INVALID_CREDENTIALS`).
 - `GET /api/v1/users/me` — Requires `Authorization: Bearer <access_token>` and returns the authenticated user's public profile (`200`), or `401` (`UNAUTHENTICATED`).
+- `POST /api/v1/notes` — Creates a note owned by the authenticated user (`201`). Content is required, non-blank, max 10,000 chars; title is optional, max 200 chars (`NULL` when empty/blank), with first-line `display_title` derived on read.
+- `GET /api/v1/notes` — Lists, searches (`q` across title and content, case-insensitive), and paginates (`limit` 1–100 default 20, `offset` >= 0) the authenticated user's notes ordered by `updated_at DESC, id DESC` (`200`).
+- `GET /api/v1/notes/{note_id}` — Retrieves an owned note (`200`), returning `404` (`NOTE_NOT_FOUND`) for missing or foreign-owned notes.
+- `PATCH /api/v1/notes/{note_id}` — Partially updates `title` and/or `content` on an owned note (`200`). Explicit `"title": null` clears stored `title`; content changes mark an existing summary stale without changing `summary_is_stale` on title-only edits.
+- `DELETE /api/v1/notes/{note_id}` — Permanently hard-deletes an owned note (`204 No Content`), returning `404` for missing or foreign-owned notes.
 
 All API and validation errors follow the D-025 envelope: `{"error": {"code": "...", "message": "..."}}`.
 
@@ -335,8 +340,8 @@ Do not add these to V1 without an explicit scope decision.
 
 ## 12. Project status
 
-**Current phase:** M0, Phase 2 deployment readiness, M1 database foundation, and M2 authentication (`register`, `login`, `users/me`, Argon2id + PyJWT) implemented.
+**Current phase:** M0, Phase 2 deployment readiness, M1 database foundation, M2 authentication, and M3 Notes CRUD implemented and verified via automated tests.
 
-**Next development phase:** Manual verification of M2, then M3 (Notes CRUD, search, pagination, and isolation tests).
+**Next development phase:** Manual verification of M3, then M4 (audio transcription and AI summary endpoints with mocked providers and STT spike).
 
 Milestone dates are targets, not guarantees. Refer to `project-handoff.md` for current progress and next actions.

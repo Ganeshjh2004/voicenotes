@@ -319,10 +319,10 @@ voicenotes/
 | `app/core/` | Application configuration, domain exceptions (`exceptions.py`), and Argon2id/JWT security utilities (`security.py`). |
 | `app/db/` | SQLAlchemy engine, session factory, and database configuration. |
 | `app/models/` | SQLAlchemy database entities (`User`, `Note`). |
-| `app/schemas/` | Pydantic request and response schemas (`auth.py`, `health.py`). |
-| `app/services/` | Business logic and service coordination (`auth_service.py`, `health_service.py`). |
+| `app/schemas/` | Pydantic request and response schemas (`auth.py`, `health.py`, `notes.py`). |
+| `app/services/` | Business logic and service coordination (`auth_service.py`, `health_service.py`, `note_service.py`). |
 | `app/services/ai/` | STT and summarizer interfaces and implementations. |
-| `app/routers/` | HTTP route definitions (`auth.py`, `users.py`, `health.py`). |
+| `app/routers/` | HTTP route definitions (`auth.py`, `health.py`, `notes.py`, `users.py`). |
 | `migrations/` | Alembic migrations. |
 | `scripts/check_db.py` | Standalone PostgreSQL connectivity check (`SELECT 1`). |
 | `tests/conftest.py` | Session-wide localhost-only test database safety guard. |

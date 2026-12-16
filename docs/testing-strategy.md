@@ -146,6 +146,7 @@ The browser microphone workflow must be checked over HTTPS.
 
 - Backend uses `pytest` under `backend/tests/unit` and `backend/tests/integration`, managed with `uv` and Python 3.13.
 - `backend/tests/conftest.py` enforces a session-wide guard allowing only `localhost`, `127.0.0.1`, and `::1` database hosts.
+- M3 coverage includes unit tests (`tests/unit/test_notes.py`) and local PostgreSQL integration/isolation tests (`tests/integration/test_notes.py`) covering CRUD validation, case-insensitive search, pagination/tie-break ordering, hard delete, summary staleness rules, and cross-user 404 isolation across all five note endpoints.
 - Run all backend tests from `backend/` with `uv run pytest -v`.
 
 **TBD:** Browser automation framework, coverage target, CI pipeline, and test data strategy.

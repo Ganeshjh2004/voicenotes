@@ -261,13 +261,13 @@ Run this checklist at each relevant milestone.
 
 ### M3 — Note operations
 
-- [ ] Every note endpoint has isolation tests.
-- [ ] Every individual note query filters by ID and user ID together.
-- [ ] Other users' notes return 404.
-- [ ] Search is user-scoped.
-- [ ] Content and title limits are enforced.
-- [ ] SQL queries do not concatenate untrusted input.
-- [ ] Delete is a hard delete.
+- [x] Every note endpoint has isolation tests (`tests/integration/test_notes.py`).
+- [x] Every individual note query filters by ID and user ID together (`note_service.py`).
+- [x] Other users' notes return 404 (`NOTE_NOT_FOUND`).
+- [x] Search is user-scoped (`Note.user_id == user_id`).
+- [x] Content and title limits are enforced (`10,000` / `200`).
+- [x] SQL queries do not concatenate untrusted input (parameterized SQLAlchemy + escaped LIKE wildcards).
+- [x] Delete is a hard delete.
 
 ### M4 — AI and audio
 

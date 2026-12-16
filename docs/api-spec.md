@@ -177,12 +177,15 @@ Request body:
 ```
 
 Rules:
-- Title is optional.
-- Empty title is stored as `NULL`.
+- Title is optional (`NULL` when omitted, null, or whitespace-only).
 - Content is required and non-blank.
 - Content maximum is 10,000 characters.
 - Title maximum is 200 characters.
 - `user_id` comes from the authenticated user, never from client input.
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 422 (`VALIDATION_ERROR`): Invalid or missing content, or title/content exceeding max length.
 
 Successful response: **201 Created**
 
@@ -245,10 +248,14 @@ Successful response: **200 OK**
 
 Rules:
 - Only return notes belonging to the authenticated user.
-- Search both title and content.
-- Search is case-insensitive.
+- Search both title and content (`q`, case-insensitive; empty/whitespace `q` returns all owned notes).
+- Order newest updated first (`updated_at DESC, id DESC` for deterministic ties).
 - Include total matching note count.
-- Apply pagination after filtering.
+- Apply pagination (`limit` 1–100 default 20; `offset` >= 0 default 0) after filtering.
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 422 (`VALIDATION_ERROR`): Invalid `limit` or `offset` parameter.
 
 ### 5.6 Get note
 
@@ -262,7 +269,12 @@ Returns the note response shape defined under Create note.
 
 Rules:
 - Query by both note ID and authenticated user ID in one query.
-- Return 404 for missing notes and notes owned by another user.
+- Return 404 (`NOTE_NOT_FOUND`) for missing notes and notes owned by another user.
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 404 (`NOTE_NOT_FOUND`): Note not found or owned by another user.
+- 422 (`VALIDATION_ERROR`): Invalid UUID path parameter.
 
 ### 5.7 Update note
 
@@ -279,20 +291,27 @@ Request body:
 }
 ```
 
-PATCH permits partial updates. The exact behavior for omitted fields versus explicit null values must follow the request schema.
+PATCH permits partial updates: omitting `title` or `content` preserves the stored value, while an explicit `"title": null` (or whitespace-only title) clears stored `title` to `NULL`. Empty PATCH payloads and `"content": null` are rejected with `422`.
 
 Rules:
 - Query by note ID and authenticated user ID in one query.
 - Title may be changed independently.
 - Content must remain non-blank and no longer than 10,000 characters.
 - Title must not exceed 200 characters.
-- If content changes and a summary exists, set `summary_is_stale` to TRUE.
+- If content actually changes and a summary exists, set `summary_is_stale` to TRUE.
 - A title-only edit must not mark the summary stale.
+- No-op requests do not needlessly bump `updated_at`.
 - Do not replace the stored title with the derived fallback.
+- Immutable fields (`id`, `user_id`, `summary`, `summary_is_stale`, `summary_generated_at`, `created_at`, `updated_at`) cannot be modified by clients.
 
 Successful response: **200 OK**
 
 Returns the updated note response shape.
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 404 (`NOTE_NOT_FOUND`): Note not found or owned by another user.
+- 422 (`VALIDATION_ERROR`): Empty PATCH body, null/blank content, oversized title/content, or invalid UUID.
 
 ### 5.8 Delete note
 
@@ -305,9 +324,12 @@ Rules:
 - Query by note ID and authenticated user ID in one query.
 - Do not expose whether another user's note exists.
 
-Successful response: **204 No Content**
+Successful response: **204 No Content** (empty body)
 
-Missing or other user's note: **404 Not Found**
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 404 (`NOTE_NOT_FOUND`): Note not found or owned by another user.
+- 422 (`VALIDATION_ERROR`): Invalid UUID path parameter.
 
 Frontend must ask for confirmation before deletion.
 
@@ -440,7 +462,7 @@ Exact error codes and message wording must be approved before implementation.
 | Exact STT provider | TBD |
 | Exact LLM provider/model | TBD |
 | Summary response shape beyond listed fields | TBD |
-| PATCH behavior for explicit null title | TBD |
+| PATCH behavior for explicit null title | Implemented in M3 (`"title": null` clears stored title to `NULL`; omitted `title` preserves value) |
 | Exact rate-limit thresholds | TBD |
 
 Do not invent these details during implementation. Ask the product owner when a task requires them.
