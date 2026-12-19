@@ -42,7 +42,7 @@ flowchart TB
     LLM -->|Summary text| S
 ```
 
-The transcription and LLM providers are not selected yet.
+The transcription and summarization providers use Groq behind replaceable interfaces (`D-039`, `D-040`).
 
 ## 2. Architectural principles
 
@@ -184,7 +184,7 @@ sequenceDiagram
 
 The transcription endpoint does not create a note. The user reviews the returned transcript and explicitly saves it through the note creation endpoint.
 
-Original audio is not persisted.
+Original audio is not persisted. `POST /api/v1/transcriptions` uses `InMemoryMultipartRoute` (`backend/app/routers/_multipart.py`) to parse `multipart/form-data` directly into `io.BytesIO` using `python-multipart` with streaming raw-body (`max_audio_bytes + 64 KiB` framing allowance) and per-file (`max_audio_bytes`) caps. Because Starlette's `MultiPartParser.spool_max_size` is only a memory-to-disk rollover threshold rather than an upload limit, bypassing `MultiPartParser` ensures oversized uploads (including chunked/streaming transfers without `Content-Length`) are aborted with `413 AUDIO_TOO_LARGE` before any temporary disk file can be created, without mutating global Starlette class attributes.
 
 ### 4.4 Generate a summary
 
@@ -252,7 +252,7 @@ Known configuration requirements include:
 - `DATABASE_URL` (PostgreSQL URL).
 - `JWT_SECRET_KEY` (HMAC signing secret; required and >= 32 characters in `production`).
 - `JWT_ALGORITHM` (`HS256` default) and `ACCESS_TOKEN_EXPIRE_MINUTES` (`1440` default = 24 hours).
-- External AI credentials when providers are selected.
+- AI provider configuration (D-039, D-040): `STT_PROVIDER=groq`, `SUMMARY_PROVIDER=groq`, `GROQ_API_KEY` (`SecretStr`, required only when instantiating a Groq adapter), `STT_MODEL=whisper-large-v3` (optional `whisper-large-v3-turbo`), `SUMMARY_MODEL=openai/gpt-oss-120b`, `SUMMARY_FALLBACK_MODEL=openai/gpt-oss-20b`, `SUMMARY_MAX_OUTPUT_TOKENS=1000`, `AI_TIMEOUT_SECONDS=30` (initial configurable default), `MAX_AUDIO_BYTES=5242880` (5 MB), and `MAX_AUDIO_SECONDS=120`.
 - Rate-limit configuration (thresholds TBD).
 
 Specific environment-variable names and logging implementation are TBD.
@@ -315,14 +315,14 @@ voicenotes/
 | Folder/file | Responsibility |
 |---|---|
 | `app/main.py` | Create FastAPI application and register routers. |
-| `app/deps.py` | Shared FastAPI dependencies, including authenticated-user dependencies. |
+| `app/deps.py` | Shared FastAPI dependencies (`get_db`, `get_current_user`, lazy `get_stt_provider_factory` and `get_summarizer_provider_factory`). |
 | `app/core/` | Application configuration, domain exceptions (`exceptions.py`), and Argon2id/JWT security utilities (`security.py`). |
 | `app/db/` | SQLAlchemy engine, session factory, and database configuration. |
 | `app/models/` | SQLAlchemy database entities (`User`, `Note`). |
-| `app/schemas/` | Pydantic request and response schemas (`auth.py`, `health.py`, `notes.py`). |
-| `app/services/` | Business logic and service coordination (`auth_service.py`, `health_service.py`, `note_service.py`). |
-| `app/services/ai/` | STT and summarizer interfaces and implementations. |
-| `app/routers/` | HTTP route definitions (`auth.py`, `health.py`, `notes.py`, `users.py`). |
+| `app/schemas/` | Pydantic request and response schemas (`ai.py`, `auth.py`, `health.py`, `notes.py`). |
+| `app/services/` | Business logic and service coordination (`audio_validation.py`, `auth_service.py`, `health_service.py`, `note_service.py`, `summary_service.py`, `transcription_service.py`). |
+| `app/services/ai/` | Provider-independent interfaces and error hierarchy (`base.py`), shared Groq retry/error mapping (`_groq_common.py`), Groq Whisper STT adapter (`groq_stt.py`), Groq GPT-OSS summarizer adapter (`groq_summarizer.py`), and provider selection factory (`factory.py`). Step 1 `fakes.py` was removed in M4 Step 2; tests use `unittest.mock` stubs. |
+| `app/routers/` | HTTP route definitions (`_ai_errors.py`, `_multipart.py`, `auth.py`, `health.py`, `notes.py`, `transcriptions.py`, `users.py`). |
 | `migrations/` | Alembic migrations. |
 | `scripts/check_db.py` | Standalone PostgreSQL connectivity check (`SELECT 1`). |
 | `tests/conftest.py` | Session-wide localhost-only test database safety guard. |
@@ -351,8 +351,8 @@ These are recommendations, not approved decisions:
 | Frontend routing | TBD |
 | Browser token storage | TBD |
 | Hosting provider | Approved: Render (D-036) + Neon (D-034) |
-| STT provider | TBD |
-| LLM provider | TBD |
+| STT provider | Approved (D-040): Groq `whisper-large-v3` |
+| LLM provider | Approved (D-039): Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`) |
 | Python version | Approved: Python 3.13 with `uv` |
 | Logging approach | TBD |
 | CI setup | TBD |

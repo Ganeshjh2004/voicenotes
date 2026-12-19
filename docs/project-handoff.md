@@ -2,9 +2,9 @@
 
 **Purpose:** Provide the canonical product, architecture, scope, and execution context for everyone working on VoiceNotes.
 
-**Status:** M0, Phase 2 deployment readiness, M1 database foundation, M2 authentication, and M3 Notes CRUD implemented; awaiting manual verification  
-**Last updated:** December 16, 2026  
-**Related decisions:** D-001–D-027, D-033–D-037
+**Status:** M0–M4 backend implemented (auth, Notes CRUD, Groq adapters, transcription & summarization endpoints, offline mocked tests); awaiting manual verification — per-user rate limiting pending D-024 thresholds  
+**Last updated:** December 19, 2026  
+**Related decisions:** D-001–D-027, D-033–D-037, D-039–D-040
 
 ## 1. Project overview
 
@@ -215,7 +215,7 @@ Dates are tentative and must be adjusted based on actual progress.
 | M1 | SQLAlchemy models (`users`, `notes`) and initial Alembic migration + DB tests | Complete |
 | M2 | Registration, login, current-user endpoint and tests | Complete |
 | M3 | Notes CRUD, search, pagination and isolation tests | Complete |
-| M4 | Transcription and summary endpoints with mocked providers; STT spike | Pending |
+| M4 | Transcription and summary endpoints with mocked providers; Groq adapters & validation | Complete (awaiting manual verification; D-024 rate-limit thresholds remain TBD) |
 | M5 | Web frontend: auth, notes list, editor, recording, transcript review and summary | Pending |
 | M6 | Deployment, stabilization and deployed isolation tests | Pending |
 
@@ -264,14 +264,14 @@ Do not invent these:
 - Browser token storage — TBD.
 - Hosting provider — Render (D-036) with Neon PostgreSQL (D-034).
 - Python version — Python 3.13 with `uv`.
-- Speech-to-text provider — TBD.
-- LLM provider/model — TBD.
+- Speech-to-text provider — Approved (D-040): Groq `whisper-large-v3` (optional `whisper-large-v3-turbo`).
+- LLM provider/model — Approved (D-039): Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`).
 - JWT library — Selected in M2: `PyJWT` (`HS256`).
 - Argon2id package/library — Selected in M2: `argon2-cffi`.
 - Logging approach — TBD.
 - CI setup — TBD.
 - Rate-limit thresholds — TBD.
-- Accepted audio formats and upload size — TBD.
+- Accepted audio formats and upload size — `5 MB` (`5,242,880` bytes) and `120` seconds approved (D-040); Groq-supported formats configured in adapter.
 - Test coverage target — TBD.
 
 ## 13. How to keep this document updated

@@ -147,6 +147,7 @@ The browser microphone workflow must be checked over HTTPS.
 - Backend uses `pytest` under `backend/tests/unit` and `backend/tests/integration`, managed with `uv` and Python 3.13.
 - `backend/tests/conftest.py` enforces a session-wide guard allowing only `localhost`, `127.0.0.1`, and `::1` database hosts.
 - M3 coverage includes unit tests (`tests/unit/test_notes.py`) and local PostgreSQL integration/isolation tests (`tests/integration/test_notes.py`) covering CRUD validation, case-insensitive search, pagination/tie-break ordering, hard delete, summary staleness rules, and cross-user 404 isolation across all five note endpoints.
+- M4 coverage includes unit tests for AI provider interfaces, Groq STT/summarizer adapters, fallback/retry/error mapping, provider factory (`tests/unit/test_ai_providers.py`), `Settings` defaults/validation (`tests/unit/test_config.py`), in-memory audio container/duration validation including streaming WebM (`tests/unit/test_audio_validation.py`), and local PostgreSQL integration/isolation tests for `POST /api/v1/transcriptions` and `POST /api/v1/notes/{id}/summary` (`tests/integration/test_ai_endpoints.py`). All automated tests run completely offline. Optional live verification lives in `backend/scripts/check_groq.py` (never run by `pytest`).
 - Run all backend tests from `backend/` with `uv run pytest -v`.
 
 **TBD:** Browser automation framework, coverage target, CI pipeline, and test data strategy.

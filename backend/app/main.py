@@ -14,6 +14,7 @@ from app.db.session import get_engine
 from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
 from app.routers.notes import router as notes_router
+from app.routers.transcriptions import router as transcriptions_router
 from app.routers.users import router as users_router
 from app.schemas.health import ErrorDetail, ErrorResponse
 
@@ -114,6 +115,7 @@ def create_app() -> FastAPI:
     api_v1_router = APIRouter(prefix="/api/v1")
     api_v1_router.include_router(auth_router)
     api_v1_router.include_router(notes_router)
+    api_v1_router.include_router(transcriptions_router)
     api_v1_router.include_router(users_router)
     application.include_router(api_v1_router)
 

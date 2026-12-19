@@ -1,13 +1,17 @@
 """Notes CRUD HTTP routes (/api/v1/notes/*)."""
 
+from collections.abc import Callable
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.deps import get_current_user, get_db
+from app.core.config import Settings, get_settings
+from app.deps import get_current_user, get_db, get_summarizer_provider_factory
 from app.models.note import Note
 from app.models.user import User
+from app.routers._ai_errors import map_ai_provider_error
+from app.schemas.ai import NoteSummaryResponse
 from app.schemas.health import ErrorResponse
 from app.schemas.notes import (
     NoteCreateRequest,
@@ -15,6 +19,7 @@ from app.schemas.notes import (
     NoteResponse,
     NoteUpdateRequest,
 )
+from app.services.ai.base import AIProviderError, SummarizerProvider
 from app.services.note_service import (
     DEFAULT_LIST_LIMIT,
     MAX_LIST_LIMIT,
@@ -26,6 +31,7 @@ from app.services.note_service import (
     list_notes,
     update_note,
 )
+from app.services.summary_service import generate_note_summary
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 
@@ -209,3 +215,45 @@ def delete_note_endpoint(
 ) -> None:
     """Permanently delete a note owned by the authenticated user."""
     delete_note(db, note_id=note_id, user_id=current_user.id)
+
+
+@router.post(
+    "/{note_id}/summary",
+    response_model=NoteSummaryResponse,
+    status_code=status.HTTP_200_OK,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"model": ErrorResponse},
+        status.HTTP_502_BAD_GATEWAY: {"model": ErrorResponse},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+        status.HTTP_504_GATEWAY_TIMEOUT: {"model": ErrorResponse},
+    },
+)
+def summarize_note_endpoint(
+    note_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+    summarizer_factory: Callable[[], SummarizerProvider] = Depends(
+        get_summarizer_provider_factory
+    ),
+) -> NoteSummaryResponse:
+    """Generate or regenerate an AI summary for an owned note on explicit request.
+
+    Note: Per-user rate limiting (D-024) will be attached here via FastAPI Depends
+    once thresholds are finalized; the request/response contract will remain unchanged.
+    """
+    try:
+        updated_note = generate_note_summary(
+            db,
+            note_id=note_id,
+            user_id=current_user.id,
+            summarizer_factory=summarizer_factory,
+            max_output_tokens=settings.summary_max_output_tokens,
+        )
+    except AIProviderError as exc:
+        raise map_ai_provider_error(exc, operation="summary") from exc
+
+    return NoteSummaryResponse.model_validate(updated_note)

@@ -356,16 +356,26 @@ Successful response: **200 OK**
 ```
 
 Rules:
-- Maximum recording duration: two minutes.
-- Backend must enforce duration.
-- Validate audio upload before sending to provider.
-- Process audio transiently.
-- Do not store original audio.
-- Return transcript text only.
-- Apply per-user transcription rate limits.
-- STT provider is selected after the D-023 spike.
+- Maximum recording duration: `120` seconds (enforced server-side in memory before calling Groq).
+- Maximum upload size: `5 MB` (`5,242,880` bytes); streaming read capped at `max_audio_bytes + 1` bytes.
+- Accepted content types: Groq-supported formats (`flac`, `mp3`, `mp4`, `mpeg`, `mpga`, `m4a`, `ogg`, `wav`, `webm`), verified against actual container structure.
+- Process audio strictly in memory (no `SpooledTemporaryFile` or temporary disk files; `InMemoryMultipartRoute` parses `multipart/form-data` in memory with streaming byte caps before FastAPI invokes Starlette's `MultiPartParser`).
+- Do not store original audio and do not create a note automatically.
+- Return transcript text only (`{"text": "..."}`).
+- Empty or whitespace-only transcripts are rejected with `422` (`EMPTY_TRANSCRIPT`).
+- Per-user transcription rate limiting (D-024) is deferred until thresholds are approved; endpoint wiring preserves a clean FastAPI dependency hook.
+- STT provider: Groq `whisper-large-v3` (optional `whisper-large-v3-turbo`, D-040).
 - English first; Kannada and Hindi best-effort.
-- Provider-specific code must remain behind a replaceable interface.
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 413 (`AUDIO_TOO_LARGE`): Upload exceeds configured byte limit (`5 MB` default).
+- 415 (`UNSUPPORTED_AUDIO_FORMAT`): Content type not in supported audio formats.
+- 422 (`VALIDATION_ERROR` / `INVALID_AUDIO` / `AUDIO_TOO_LONG` / `EMPTY_TRANSCRIPT`): Missing file, corrupt/unreadable audio, duration > `120s`, or no speech detected.
+- 429 (`AI_RATE_LIMIT_EXCEEDED`): Provider rate/quota limit exceeded (forwards safe integer `Retry-After` header when provided).
+- 502 (`TRANSCRIPTION_FAILED`): Malformed or rejected provider response.
+- 503 (`TRANSCRIPTION_UNAVAILABLE`): Provider unavailable or unconfigured.
+- 504 (`TRANSCRIPTION_TIMEOUT`): Provider request timed out.
 
 ### 5.10 Generate or regenerate summary
 
@@ -376,14 +386,14 @@ Rules:
 Request body: None required.
 
 Rules:
-- Query the note by both ID and authenticated user ID in one query.
+- Query the note by both ID and authenticated user ID in one query (`404 NOTE_NOT_FOUND` before calling AI if missing or foreign).
 - Generate only when explicitly requested.
-- Never modify original note content.
-- Store summary on the same note row.
-- On successful generation, set `summary_is_stale` to FALSE.
-- Update `summary_generated_at`.
+- Never modify original note content, title, `created_at`, or `updated_at` (atomic Core `UPDATE` preserves `updated_at`).
+- Store summary on the same note row; failures never overwrite an existing summary or stale flag.
+- On successful generation, set `summary_is_stale` to `false` and update `summary_generated_at`.
 - Replace an older summary on successful regeneration.
-- Apply per-user summary rate limits.
+- Primary model `openai/gpt-oss-120b`, fallback `openai/gpt-oss-20b` only on model unavailability, `max_completion_tokens=1000`, `reasoning_effort="low"`, `include_reasoning=False` (D-039).
+- Per-user summary rate limiting (D-024) is deferred until thresholds are approved; endpoint wiring preserves a clean FastAPI dependency hook.
 
 Successful response: **200 OK**
 
@@ -395,6 +405,15 @@ Successful response: **200 OK**
   "summary_generated_at": "2026-12-10T10:30:00Z"
 }
 ```
+
+Errors:
+- 401 (`UNAUTHENTICATED`): Missing or invalid bearer token.
+- 404 (`NOTE_NOT_FOUND`): Note not found or owned by another user.
+- 422 (`VALIDATION_ERROR`): Invalid UUID path parameter.
+- 429 (`AI_RATE_LIMIT_EXCEEDED`): Provider rate/quota limit exceeded (forwards safe integer `Retry-After` header when provided).
+- 502 (`SUMMARY_FAILED`): Empty, oversized, malformed, or rejected provider response.
+- 503 (`SUMMARY_UNAVAILABLE`): Provider/model unavailable or unconfigured.
+- 504 (`SUMMARY_TIMEOUT`): Provider request timed out.
 
 ### 5.11 Health
 
@@ -456,13 +475,13 @@ Exact error codes and message wording must be approved before implementation.
 | Item | Status |
 |---|---|
 | Exact error-code catalogue | TBD |
-| Exact audio formats | TBD |
-| Maximum audio upload size | TBD |
-| Audio duration validation implementation | TBD |
-| Exact STT provider | TBD |
-| Exact LLM provider/model | TBD |
-| Summary response shape beyond listed fields | TBD |
+| Exact audio formats | Groq-supported audio MIME types (`flac`, `mp3`, `mp4`, `mpeg`, `mpga`, `m4a`, `ogg`, `wav`, `webm`) |
+| Maximum audio upload size | Approved (D-040): `5 MB` (`5,242,880` bytes) |
+| Audio duration validation implementation | Implemented in `app/services/audio_validation.py` (`wave` + `mutagen` + bounded pure-Python WebM EBML parser, strictly in memory) |
+| Exact STT provider | Approved (D-040): Groq `whisper-large-v3` (optional `whisper-large-v3-turbo`) |
+| Exact LLM provider/model | Approved (D-039): Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`) |
+| Summary response shape beyond listed fields | Implemented per §5.10 (`id`, `summary`, `summary_is_stale`, `summary_generated_at`) |
 | PATCH behavior for explicit null title | Implemented in M3 (`"title": null` clears stored title to `NULL`; omitted `title` preserves value) |
-| Exact rate-limit thresholds | TBD |
+| Exact rate-limit thresholds | TBD (D-024 — not yet enforced in M4) |
 
 Do not invent these details during implementation. Ask the product owner when a task requires them.

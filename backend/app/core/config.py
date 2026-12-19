@@ -26,6 +26,27 @@ INSECURE_JWT_SECRETS = frozenset(
         "dev-secret-key",
     }
 )
+INSECURE_API_KEY_PLACEHOLDERS = frozenset(
+    {
+        "change-me",
+        "change_me",
+        "changeme",
+        "your-api-key",
+        "your-groq-api-key",
+        "replace_with_your_groq_api_key",
+        "gsk_replace_me",
+        "placeholder",
+    }
+)
+DEFAULT_STT_PROVIDER = "groq"
+DEFAULT_SUMMARY_PROVIDER = "groq"
+DEFAULT_STT_MODEL = "whisper-large-v3"
+DEFAULT_SUMMARY_MODEL = "openai/gpt-oss-120b"
+DEFAULT_SUMMARY_FALLBACK_MODEL = "openai/gpt-oss-20b"
+DEFAULT_SUMMARY_MAX_OUTPUT_TOKENS = 1000
+DEFAULT_AI_TIMEOUT_SECONDS = 30.0
+DEFAULT_MAX_AUDIO_BYTES = 5_242_880
+DEFAULT_MAX_AUDIO_SECONDS = 120
 
 
 def normalize_database_url(value: str) -> str:
@@ -105,6 +126,92 @@ class Settings(BaseSettings):
         gt=0,
         description="JWT access token lifetime in minutes (default 24 hours)",
     )
+    stt_provider: str = Field(
+        default=DEFAULT_STT_PROVIDER,
+        description="Speech-to-text provider identifier (default: groq)",
+    )
+    summary_provider: str = Field(
+        default=DEFAULT_SUMMARY_PROVIDER,
+        description="Summarization provider identifier (default: groq)",
+    )
+    groq_api_key: SecretStr | None = Field(
+        default=None,
+        description="Groq API credential (required when instantiating Groq adapters)",
+    )
+    stt_model: str = Field(
+        default=DEFAULT_STT_MODEL,
+        description="Speech-to-text model identifier (D-040: whisper-large-v3)",
+    )
+    summary_model: str = Field(
+        default=DEFAULT_SUMMARY_MODEL,
+        description="Primary summarization model identifier (D-039)",
+    )
+    summary_fallback_model: str | None = Field(
+        default=DEFAULT_SUMMARY_FALLBACK_MODEL,
+        description="Fallback summarization model when primary model is unavailable (D-039)",
+    )
+    summary_max_output_tokens: int = Field(
+        default=DEFAULT_SUMMARY_MAX_OUTPUT_TOKENS,
+        gt=0,
+        description="Maximum completion tokens for generated summaries (D-039)",
+    )
+    ai_timeout_seconds: float = Field(
+        default=DEFAULT_AI_TIMEOUT_SECONDS,
+        gt=0,
+        description="Timeout in seconds for external AI requests",
+    )
+    max_audio_bytes: int = Field(
+        default=DEFAULT_MAX_AUDIO_BYTES,
+        gt=0,
+        description="Maximum accepted audio payload size in bytes (D-040: 5 MB)",
+    )
+    max_audio_seconds: int = Field(
+        default=DEFAULT_MAX_AUDIO_SECONDS,
+        gt=0,
+        description="Maximum accepted audio duration in seconds (D-023/D-040: 2 minutes)",
+    )
+
+    @field_validator(
+        "stt_provider",
+        "summary_provider",
+        "stt_model",
+        "summary_model",
+        mode="before",
+    )
+    @classmethod
+    def normalize_required_ai_string(cls, value: object) -> object:
+        """Strip required AI string settings and reject blank values."""
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if not cleaned:
+                raise ValueError("AI provider/model setting must not be blank.")
+            return cleaned
+        return value
+
+    @field_validator("summary_fallback_model", mode="before")
+    @classmethod
+    def normalize_optional_ai_string(cls, value: object) -> object:
+        """Strip optional fallback model setting and convert blank values to None."""
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+    @field_validator("groq_api_key", mode="after")
+    @classmethod
+    def validate_groq_api_key(cls, value: SecretStr | None) -> SecretStr | None:
+        """Convert blank API keys to None and reject obvious placeholders."""
+        if value is None:
+            return None
+        cleaned = value.get_secret_value().strip()
+        if not cleaned:
+            return None
+        lowered = cleaned.lower()
+        if lowered in INSECURE_API_KEY_PLACEHOLDERS or lowered.startswith("replace_with_"):
+            raise ValueError(
+                "GROQ_API_KEY must not use an insecure placeholder value."
+            )
+        return SecretStr(cleaned)
 
     @field_validator("database_url")
     @classmethod
@@ -147,6 +254,12 @@ class Settings(BaseSettings):
         if not self.jwt_secret_key:
             raise ConfigurationError("JWT_SECRET_KEY is not configured.")
         return self.jwt_secret_key.get_secret_value()
+
+    def require_groq_api_key(self) -> str:
+        """Return the configured Groq API key or fail safely if unset."""
+        if not self.groq_api_key:
+            raise ConfigurationError("GROQ_API_KEY is not configured.")
+        return self.groq_api_key.get_secret_value()
 
 
 @lru_cache

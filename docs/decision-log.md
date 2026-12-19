@@ -41,6 +41,8 @@
 | D-035 |   | Keep local PostgreSQL and hosted Neon databases strictly separate.                                                                                                     | Shared remote DB for local dev and tests.                            | Prevents accidental test or dev writes against hosted data.                                                   | Approved | Local dev uses `.env`; tests enforce localhost-only hosts; Neon is explicit only.                       |
 | D-036 |   | Use Render free web service for backend hosting.                                                                                                                       | Railway; Fly.io; AWS.                                                | Simple Git-based deployment with HTTPS included.                                                              | Approved | Configure Render service with `/health` check and environment-based secrets.                            |
 | D-037 |   | Use Render native Python build without Docker.                                                                                                                         | Custom Dockerfile.                                                   | Simpler build pipeline for V1 without container maintenance.                                                  | Approved | Target Python 3.13 and `uv` directly in Render build and start commands.                                |
+| D-039 |   | Use Groq for summarization: primary model `openai/gpt-oss-120b`, fallback `openai/gpt-oss-20b` (only on primary model unavailability), ~1,000 max completion tokens, low reasoning effort. | Other hosted LLMs; single-model config.                              | Fast, cost-effective summarization with controlled reasoning overhead and safe fallback.                      | Approved | Configure via `SUMMARY_MODEL`, `SUMMARY_FALLBACK_MODEL`, and `SUMMARY_MAX_OUTPUT_TOKENS` (initial timeout default: `30s`). |
+| D-040 |   | Enforce 120-second max audio duration and 5 MB (`5,242,880` bytes) max audio size; use Groq `whisper-large-v3` default STT model with optional `whisper-large-v3-turbo` alternative. | Unbounded upload size; turbo-only default.                           | Bounds latency, memory, and free-tier quota usage while keeping accuracy high.                                | Approved | Configure via `MAX_AUDIO_SECONDS`, `MAX_AUDIO_BYTES`, and `STT_MODEL` (initial timeout default: `30s`). |
 
 ## Postponed
 
@@ -70,15 +72,15 @@ The following are not approved decisions. Do not assume or silently choose them.
 | Frontend routing                                   | TBD                              |
 | Browser token storage strategy                     | TBD                              |
 | Hosting/deployment provider                        | Approved (Render — D-036; Neon — D-034) |
-| Speech-to-text provider                            | TBD; evaluate in the D-023 spike |
-| LLM provider/model for summaries                   | TBD                              |
+| Speech-to-text provider                            | Approved (D-040): Groq `whisper-large-v3` (optional `whisper-large-v3-turbo`) |
+| LLM provider/model for summaries                   | Approved (D-039): Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`) |
 | JWT library                                        | Selected in M2: `PyJWT` (`HS256`) |
 | Password hashing library/package for Argon2id      | Selected in M2: `argon2-cffi`    |
 | Python version                                     | Approved: Python 3.13            |
 | Logging approach                                   | TBD                              |
 | CI setup                                           | TBD                              |
 | Exact per-user rate-limit thresholds               | TBD                              |
-| Exact audio upload size limit and accepted formats | TBD                              |
+| Exact audio upload size limit and accepted formats | Size approved (D-040): `5 MB` (`5,242,880` bytes); Groq-supported formats configured in adapter |
 | Test coverage target                               | TBD                              |
 | Exact error-code catalogue                         | TBD                              |
 

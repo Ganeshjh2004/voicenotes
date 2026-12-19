@@ -173,6 +173,8 @@ Do not commit `backend/.env`.
 - `GET /api/v1/notes/{note_id}` — Retrieves an owned note (`200`), returning `404` (`NOTE_NOT_FOUND`) for missing or foreign-owned notes.
 - `PATCH /api/v1/notes/{note_id}` — Partially updates `title` and/or `content` on an owned note (`200`). Explicit `"title": null` clears stored `title`; content changes mark an existing summary stale without changing `summary_is_stale` on title-only edits.
 - `DELETE /api/v1/notes/{note_id}` — Permanently hard-deletes an owned note (`204 No Content`), returning `404` for missing or foreign-owned notes.
+- `POST /api/v1/transcriptions` — Accepts `multipart/form-data` (`file`), validates format, `5 MB` max size, and `120s` max duration in memory (zero disk writes), calls Groq Whisper (`whisper-large-v3`), and returns `{"text": "..."}` without creating a note (`200`).
+- `POST /api/v1/notes/{note_id}/summary` — On-demand summary generation for an owned note (`404` if missing/foreign) using Groq GPT-OSS (`openai/gpt-oss-120b`, fallback `openai/gpt-oss-20b`), updates `summary`, `summary_is_stale=false`, and `summary_generated_at` without modifying content/title/`updated_at` (`200`).
 
 All API and validation errors follow the D-025 envelope: `{"error": {"code": "...", "message": "..."}}`.
 
@@ -340,8 +342,8 @@ Do not add these to V1 without an explicit scope decision.
 
 ## 12. Project status
 
-**Current phase:** M0, Phase 2 deployment readiness, M1 database foundation, M2 authentication, and M3 Notes CRUD implemented and verified via automated tests.
+**Current phase:** M0–M4 backend implemented (health, DB foundation, auth, Notes CRUD, Groq Whisper STT, Groq GPT-OSS summarization, server-side audio validation, and offline mocked tests).
 
-**Next development phase:** Manual verification of M3, then M4 (audio transcription and AI summary endpoints with mocked providers and STT spike).
+**Next development phase:** Manual verification of M4 (and finalizing D-024 rate-limit thresholds), then M5 (web frontend).
 
 Milestone dates are targets, not guarantees. Refer to `project-handoff.md` for current progress and next actions.

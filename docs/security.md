@@ -126,7 +126,9 @@ Per D-005 and D-023:
 - Do not persist original audio.
 - Avoid logging audio content or sensitive transcript data.
 
-Accepted formats and maximum upload size are TBD.
+Accepted audio size: `5 MB` (`5,242,880` bytes) and `120` seconds max duration (D-040). The Groq adapter accepts officially supported MIME types (`flac`, `mp3`, `mp4`, `mpeg`, `mpga`, `m4a`, `ogg`, `wav`, `webm`) without silent format conversion.
+
+In-memory upload enforcement (`backend/app/routers/_multipart.py`): Starlette's default `MultiPartParser` writes file uploads to `SpooledTemporaryFile`, where `spool_max_size` only sets the rollover threshold to disk—not a hard upload limit. To prevent disk spooling even on oversized, unauthenticated, chunked (no `Content-Length`), or spoofed `Content-Length` requests, `POST /api/v1/transcriptions` uses `InMemoryMultipartRoute` to parse `multipart/form-data` directly with `python-multipart` into `io.BytesIO`. It fast-rejects valid oversized `Content-Length` headers, enforces a streaming raw-body cap (`max_audio_bytes + 64 KiB` framing allowance) before `parser.write()`, enforces `max_audio_bytes` per file during `on_part_data`, restricts uploads to `1` file / `16` non-file fields (`16 KiB` each) / `8` headers (`4,224` bytes), and never calls `SpooledTemporaryFile` or `TemporaryFile`. Note: this guarantees no disk writes inside the FastAPI application process; upstream reverse proxies/ingress layers (outside the app) and transient in-memory usage (`~5 MB` per concurrent in-flight upload until D-024 limits are enforced) should still be considered in deployment.
 
 The selected speech-to-text provider must be accessed through a replaceable interface.
 
@@ -144,7 +146,9 @@ For summary generation:
 - Validate and safely store the model output.
 - Mock the LLM in automated tests.
 
-The AI provider and model are TBD.
+The summarization adapter wraps untrusted note text inside `<note_content>...</note_content>` delimiters with an explicit system instruction to ignore embedded commands, disables internal reasoning output (`include_reasoning=False`, `reasoning_effort="low"` for GPT-OSS models), and validates that responses are non-empty and within a character safety ceiling. Prompt instructions reduce risk but do not guarantee perfect prompt-injection prevention.
+
+Approved provider/models: Groq `openai/gpt-oss-120b` primary, `openai/gpt-oss-20b` fallback (D-039), with `30s` initial configurable timeout and no automatic retries on HTTP 429 or permanent 4xx errors.
 
 ## 9. XSS protection
 
@@ -160,7 +164,7 @@ The exact frontend framework and rendering strategy are TBD.
 
 ## 10. Secrets management
 
-- Read secrets from environment variables (`DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`).
+- Read secrets from environment variables (`DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `GROQ_API_KEY`).
 - Production startup rejects missing, placeholder, or `< 32`-character `JWT_SECRET_KEY` values.
 - Do not commit `.env` files.
 - Provide `.env.example` with placeholders only.
@@ -271,14 +275,14 @@ Run this checklist at each relevant milestone.
 
 ### M4 — AI and audio
 
-- [ ] Audio duration is checked server-side.
-- [ ] Upload size and format are validated.
-- [ ] Original audio is not persisted.
-- [ ] Provider calls are behind interfaces.
-- [ ] STT and LLM are mocked in automated tests.
-- [ ] Note text is treated as untrusted prompt input.
-- [ ] AI endpoints have per-user rate limits.
-- [ ] Summary generation cannot overwrite original note content.
+- [x] Audio duration (`120s`) is checked server-side before calling Groq (`audio_validation.py`: `wave`, `mutagen`, pure-Python WebM EBML parser).
+- [x] Upload size (`5 MB`) and container format are validated strictly in memory (`InMemoryMultipartRoute` bypasses Starlette `MultiPartParser`/`SpooledTemporaryFile` and aborts oversized/streaming uploads before disk spooling).
+- [x] Original audio is not persisted.
+- [x] Provider calls are behind interfaces (`SpeechToTextProvider`, `SummarizerProvider`).
+- [x] STT and LLM are mocked in automated tests (`tests/integration/test_ai_endpoints.py`, `tests/unit/test_ai_providers.py`).
+- [x] Note text is treated as untrusted prompt input (`<note_content>...</note_content>`).
+- [ ] AI endpoints have per-user rate limits *(pending D-024 threshold decision; endpoints ready for `Depends` rate limiter)*.
+- [x] Summary generation cannot overwrite original note content, title, or `updated_at`.
 
 ### M5 — Frontend
 
@@ -304,11 +308,11 @@ Run this checklist at each relevant milestone.
 | JWT library | Selected in M2 (`PyJWT`) |
 | Argon2id package/library | Selected in M2 (`argon2-cffi`) |
 | Browser token storage | TBD |
-| Audio formats | TBD |
-| Maximum upload size | TBD |
+| Audio formats | Groq-supported MIME types verified against container headers (`flac`, `mp3`, `mp4`, `mpeg`, `mpga`, `m4a`, `ogg`, `wav`, `webm`) |
+| Maximum upload size | Approved (D-040): `5 MB` (`5,242,880` bytes) |
 | Rate-limit thresholds | TBD |
-| STT provider | TBD |
-| LLM provider | TBD |
+| STT provider | Approved (D-040): Groq `whisper-large-v3` |
+| LLM provider | Approved (D-039): Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`) |
 | Logging approach | TBD |
 | Secret rotation | TBD |
 | External provider data-retention policy | TBD |

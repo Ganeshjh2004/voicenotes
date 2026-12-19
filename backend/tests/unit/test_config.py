@@ -166,3 +166,135 @@ def test_settings_auth_defaults() -> None:
     )
     assert settings.jwt_algorithm == "HS256"
     assert settings.access_token_expire_minutes == 1440
+
+
+def test_settings_ai_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AI settings use approved D-039, D-040, and 30-second timeout defaults."""
+    for env_var in (
+        "STT_PROVIDER",
+        "SUMMARY_PROVIDER",
+        "GROQ_API_KEY",
+        "STT_MODEL",
+        "SUMMARY_MODEL",
+        "SUMMARY_FALLBACK_MODEL",
+        "SUMMARY_MAX_OUTPUT_TOKENS",
+        "AI_TIMEOUT_SECONDS",
+        "MAX_AUDIO_BYTES",
+        "MAX_AUDIO_SECONDS",
+    ):
+        monkeypatch.delenv(env_var, raising=False)
+
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+    )
+    assert settings.stt_provider == "groq"
+    assert settings.summary_provider == "groq"
+    assert settings.groq_api_key is None
+    assert settings.stt_model == "whisper-large-v3"
+    assert settings.summary_model == "openai/gpt-oss-120b"
+    assert settings.summary_fallback_model == "openai/gpt-oss-20b"
+    assert settings.summary_max_output_tokens == 1000
+    assert settings.ai_timeout_seconds == 30.0
+    assert settings.max_audio_bytes == 5_242_880
+    assert settings.max_audio_seconds == 120
+
+
+def test_settings_loads_ai_env_vars_and_masks_groq_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Settings loads all AI env vars and masks GROQ_API_KEY in repr."""
+    fake_api_key = "gsk_fake_test_key_never_real_987654"
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pass@localhost:5432/voicenotes")
+    monkeypatch.setenv("STT_PROVIDER", " groq ")
+    monkeypatch.setenv("SUMMARY_PROVIDER", " groq ")
+    monkeypatch.setenv("GROQ_API_KEY", f" {fake_api_key} ")
+    monkeypatch.setenv("STT_MODEL", " whisper-large-v3-turbo ")
+    monkeypatch.setenv("SUMMARY_MODEL", " openai/gpt-oss-20b ")
+    monkeypatch.setenv("SUMMARY_FALLBACK_MODEL", " ")
+    monkeypatch.setenv("SUMMARY_MAX_OUTPUT_TOKENS", "750")
+    monkeypatch.setenv("AI_TIMEOUT_SECONDS", "15.5")
+    monkeypatch.setenv("MAX_AUDIO_BYTES", "5242880")
+    monkeypatch.setenv("MAX_AUDIO_SECONDS", "90")
+
+    settings = Settings(_env_file=None)
+    assert settings.stt_provider == "groq"
+    assert settings.summary_provider == "groq"
+    assert settings.groq_api_key is not None
+    assert settings.groq_api_key.get_secret_value() == fake_api_key
+    assert fake_api_key not in repr(settings)
+    assert settings.stt_model == "whisper-large-v3-turbo"
+    assert settings.summary_model == "openai/gpt-oss-20b"
+    assert settings.summary_fallback_model is None
+    assert settings.summary_max_output_tokens == 750
+    assert settings.ai_timeout_seconds == 15.5
+    assert settings.max_audio_bytes == 5242880
+    assert settings.max_audio_seconds == 90
+
+
+def test_settings_rejects_blank_required_ai_strings_and_normalizes_optional_fields() -> None:
+    """Required provider/model settings reject blanks; optional key and fallback allow blank."""
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+        groq_api_key="   ",
+        summary_fallback_model="  ",
+    )
+    assert settings.groq_api_key is None
+    assert settings.summary_fallback_model is None
+
+    for field_name in ("stt_provider", "summary_provider", "stt_model", "summary_model"):
+        with pytest.raises(ValidationError):
+            Settings(
+                _env_file=None,
+                database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+                **{field_name: "   "},  # type: ignore[arg-type]
+            )
+
+
+@pytest.mark.parametrize(
+    ("field_name", "bad_value"),
+    [
+        ("summary_max_output_tokens", 0),
+        ("summary_max_output_tokens", -50),
+        ("ai_timeout_seconds", 0),
+        ("ai_timeout_seconds", -1.5),
+        ("max_audio_bytes", 0),
+        ("max_audio_bytes", -100),
+        ("max_audio_seconds", 0),
+        ("max_audio_seconds", -10),
+    ],
+)
+def test_settings_rejects_non_positive_ai_numeric_values(
+    field_name: str,
+    bad_value: int | float,
+) -> None:
+    """Numeric AI settings must be strictly positive."""
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+            **{field_name: bad_value},  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    [
+        "CHANGE_ME",
+        "REPLACE_WITH_YOUR_GROQ_API_KEY",
+        "gsk_replace_me",
+    ],
+)
+def test_settings_rejects_placeholder_groq_api_key_without_leaking_value(
+    placeholder: str,
+) -> None:
+    """Placeholder GROQ_API_KEY values are rejected without exposing the raw value."""
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            database_url="postgresql+psycopg://user:pass@localhost:5432/voicenotes",
+            groq_api_key=placeholder,
+        )
+    assert placeholder not in str(exc_info.value)
+    assert "input_value" not in str(exc_info.value)
